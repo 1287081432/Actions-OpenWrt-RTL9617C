@@ -1,193 +1,83 @@
 # 本仓库（Actions-OpenWrt-RTL9617C）defconfig 之后必须为 =y 的包
 #
 # 语法：
-#   每行一个包名        → defconfig 后必须是 CONFIG_PACKAGE_<name>=y
-#   !name               → 必须**不**启用（防撞车）
-#   # 开头 / 空行        → 忽略
+# 每行一个包名 → defconfig 后必须是 CONFIG_PACKAGE_<name>=y
+# !name → 必须**不**启用（防撞车）
+# # 开头 / 空行 → 忽略
 #
-# RTL9617C 全套原生 PON/PE/QoS-v2 + honk + oxidns + easytier + 上游新插件
-
+# TYFZA1 2.5G 精简版（2026-12-23）：硬件卸载套件 + LuCI 中文 + honk/dae eBPF 透明代理
+# 已移除：argon 主题、UPnP、WireGuard、调试工具、FXS、IPK 安装器、status-temp、
+#         multiwan/client-stats/pon-bridge、oxidns/easytier/Vantage/Lumen
 # ---------------------------------------------------------------
 # RTL9617C 原生 PON / PE 协处理器 / QoS-v2 硬件流控与 DPI
 # 注：rtw89/WFO（TYFZA1）属于单机型 DEVICE_PACKAGES，
-#     通过 PER_DEVICE_ROOTFS=y 按机型自动并入，不写进通用清单。
-#     FXS 现已纳入通用清单（TYFZA1 可用），见下方 FXS 小节。
+# 通过 PER_DEVICE_ROOTFS=y 按机型自动并入，不写进通用清单。
 rtl9617c-pon-control
 rtl9617c-pe-offload
 luci-app-rtl9617c-pon
 luci-app-rtl9617c-qos-v2
 luci-app-rtl9617c-pe
-
-# 硬件转发 / 隧道 / BBR 基础链路
+# 硬件转发 / BBR / CAKE / hook 依赖
 kmod-nf-flow
 kmod-nft-offload
 kmod-nft-tproxy
-kmod-wireguard
+kmod-nft-bridge
+kmod-nft-socket
+kmod-nft-compat
+kmod-nft-queue
 kmod-tcp-bbr
-
-# 防撞车：不启用 tailscale、完整版 sing-box、Airoha 平台包及与 qos-v2 互斥的 qos v1
+kmod-sched-cake
+kmod-ifb
+kmod-sched-core
+kmod-sched-connmark
+kmod-sched-ctinfo
+iptables-mod-tproxy
+kmod-tun
+# 防撞车：不启用 tailscale、sing-box、Airoha 平台包、qos v1、dnsmasq-full、docker
 !tailscale
 !luci-app-tailscale-community
 !sing-box
 !luci-app-airoha-npu
 !luci-app-rtl9617c-qos
-
-# ---------------------------------------------------------------
-# 以下 80 个包从根目录 .config 自动合并（2026-12-06）
-# 作用：让「校验关键包」步骤覆盖 config 中实际启用的全部包。
-# ---------------------------------------------------------------
-luci-i18n-rtl9617c-pon-zh-cn
-luci-i18n-rtl9617c-qos-v2-zh-cn
-luci-i18n-rtl9617c-pe-zh-cn
-luci
-uhttpd
-uhttpd-mod-ubus
-luci-mod-system
-luci-theme-argon
-luci-i18n-base-zh-cn
-luci-i18n-firewall-zh-cn
-luci-i18n-package-manager-zh-cn
-luci-compat
-luci-lua-runtime
-ucode-mod-lua
 !dnsmasq-full
 !dnsmasq_full_ipset
-dnsmasq
-ip-full
-luci-app-upnp
-luci-i18n-upnp-zh-cn
-kmod-nft-bridge
-kmod-tun
-kmod-sched-cake
-mount-utils
-iperf3
-ethtool
-curl
-htop
-mtr-nojson
-socat
-conntrack
-kmod-ifb
-kmod-sched-core
-kmod-sched-connmark
-kmod-sched-ctinfo
-kmod-nf-conntrack-netlink
-kmod-inet-diag
-kmod-usb-net
-kmod-usb-net-rndis
-kmod-usb-net-cdc-ncm
-kmod-usb-net-cdc-eem
-iptables-nft
-ip6tables-nft
-iptables-mod-conntrack-extra
-iptables-mod-ipopt
-iptables-mod-tproxy
-iptables-mod-socket
-ip6tables-mod-nat
-kmod-nft-socket
-kmod-nft-compat
-kmod-nft-queue
-kmod-ipt-ipset
-kmod-ipt-ipopt
-kmod-ipt-conntrack
-kmod-ipt-conntrack-extra
-kmod-ipt-tproxy
-kmod-ipt-nat
-kmod-ip6tables
-kmod-ipt-nat6
-kmod-dummy
-libopenssl-conf
-luci-app-filebrowser
-luci-i18n-filebrowser-zh-cn
-ipset
-nftables-json
 !docker
 !dockerd
 !luci-app-dockerman
 !luci-i18n-dockerman-zh-cn
 !docker-compose
+# LuCI 中文界面与基础
+luci
+uhttpd
+uhttpd-mod-ubus
+luci-mod-system
+luci-i18n-base-zh-cn
+luci-i18n-firewall-zh-cn
+luci-i18n-package-manager-zh-cn
+luci-i18n-rtl9617c-pon-zh-cn
+luci-i18n-rtl9617c-qos-v2-zh-cn
+luci-i18n-rtl9617c-pe-zh-cn
+luci-compat
+luci-lua-runtime
+ucode-mod-lua
+dnsmasq
 openwrt-keyring
 ca-bundle
 libatomic
 libstdcpp
 libpthread
 librt
-kmod-ovpn-backports
-
-# ---------------------------------------------------------------
-# RTL9617C 原生 FXS 电话口 + H.248 语音网关（TYFZA1 现已可用）
-# 注意：audio-support 是 kmod-sound-core 的非 + 前缀依赖，必须显式启用
-# fxs-h248 与 fxs-v90d 独占互锁，只允许 H.248
-# ---------------------------------------------------------------
-audio-support
-kmod-sound-core
-kmod-rtl9617c-fxs
-rtl9617c-fxs-tools
-luci-app-rtl9617c-fxs
-luci-i18n-rtl9617c-fxs-zh-cn
-rtl9617c-fxs-h248
-!rtl9617c-fxs-v90d
-
-# ---------------------------------------------------------------
-# IPK/APK 安装器（dhxdltx/IPK-installer，src-git feed: ipk_installer）
-# ---------------------------------------------------------------
-pkg-installer-apk
-pkg-installer
-luci-app-pkg-installer
-
-# ---------------------------------------------------------------
-# IPTV v2 融合套件（rtl9617c feed: luci-app-rtl9617c-iptv-v2）
-# 注：WITH_RTP2HTTPD 依赖 rtp2httpd 只存在于 immortalwrt/packages，
-#     默认源码 lyq1996 的官方 feed 没有，故显式关闭，只校验主包与两个子包。
-# ---------------------------------------------------------------
+libopenssl-conf
+# IPTV v2 融合套件（WITH_RTP2HTTPD 依赖 rtp2httpd 只在 immortalwrt/packages，显式关闭）
 luci-app-rtl9617c-iptv-v2
 rtl9617c-iptv-m2u-joiner
 rtl9617c-iptv-msd
 !luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD
-
-# ---------------------------------------------------------------
-# 状态页温度挂件（rtl9617c_toys feed）
-# ---------------------------------------------------------------
-luci-app-rtl9617c-status-temp
-
-# ---------------------------------------------------------------
-# 上游新插件（rtl9617c / rtl9617c_toys feed 自带）
-# multiwan 手动声明 i18n 包；client-stats / pon-bridge 由 luci.mk 生成 i18n 包
-# ---------------------------------------------------------------
-kmod-macvlan
-rtl9617c-mwan-tcn
-luci-app-rtl9617c-multiwan
-luci-i18n-rtl9617c-multiwan-zh-cn
-luci-app-rtl9617c-client-stats
-luci-i18n-rtl9617c-client-stats-zh-cn
-luci-app-rtl9617c-pon-bridge
-luci-i18n-rtl9617c-pon-bridge-zh-cn
-
-# honk
+# honk + dae eBPF 透明代理（daeuniverse feed；内核自带 BTF 用 vmlinux-btf-builtin）
 honk
 luci-app-honk
-kmod-sched-core
-kmod-sched-bpf
-kmod-veth
-kmod-nft-queue
+dae
+luci-app-dae
+vmlinux-btf-builtin
 v2ray-geoip
 v2ray-geosite
-
-# oxidns
-luci-app-oxidns
-luci-i18n-oxidns-zh-cn
-# easytier
-easytier
-luci-app-easytier
-luci-i18n-easytier-zh-cn
-
-# ---------------------------------------------------------------
-# Vantage 主题/仪表盘（anothaDev/luci-theme-vantage feed，diy-part1.sh 锁定 v1.4.0）
-# Lumen 边缘网关（xxosdev/luci-app-lumen，diy-part1.sh 克隆到 package/custom，v1.2.1-r9）
-# 任何一个被 defconfig 静默剔除（依赖缺失 / feed 没拉到 / 版本拼写变化）都会在这里失败
-# ---------------------------------------------------------------
-luci-theme-vantage
-luci-app-vantage
-luci-i18n-vantage-zh-cn
-luci-i18n-vantage-theme-zh-cn
-luci-app-lumen
