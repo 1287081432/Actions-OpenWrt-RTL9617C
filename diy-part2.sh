@@ -6,9 +6,10 @@
 #
 #   1) 时区 Asia/Shanghai (CST-8)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
-#   3) 修补 honk control.sh：识别 modules.builtin 中无路径前缀的 sch_ingress（否则 preflight 误报缺模块）
+#   3) 修补 honk control.sh：识别 modules.builtin 中无路径前缀的 sch_ingress
 #   4) 补齐 dae 源码树：feeds/daeuniverse/dae/src（src-git 不带，dae prepare 会秒挂）
-#   5) pon-control Rust musl target 修复：RUSTC 改用 rustup 活动工具链（缓存里的 staging rustc 缺 musl sysroot → E0463）
+#   5) pon-control Rust musl target 修复（v2）：~/.cargo 装 rustup+cargo+musl target，
+#      Makefile 的 CARGO 优先级改 ~/.cargo/bin/cargo 置顶（缓存 staging rustc 缺 musl sysroot → E0463）
 #
 # 本仓库原则：**除下面这几项，其余全部保持 ponwrt 上游默认**。
 
@@ -68,10 +69,21 @@ if [ -d feeds/daeuniverse/dae ] && [ ! -d feeds/daeuniverse/dae/src ]; then
   echo "✅ dae 源码树已就位: feeds/daeuniverse/dae/src"
 fi
 
+# ---------------------------------------------------------
+# 5. pon-control Rust musl target 修复（v2）
+#    Makefile: RTL9617C_CARGO?=$(firstword $(wildcard staging_hostpkg/cargo staging_host/cargo ~/.cargo/bin/cargo PATH/cargo))
+#    缓存里 staging 的 cargo 排第一 → RUSTC 由 cargo 目录推导 = staging rustc，
+#    其 sysroot 无 aarch64-unknown-linux-musl → E0463 can't find crate for core。
+#    对策：diy 阶段装好 ~/.cargo（rustup shim + musl target），并把优先级置顶。
+# ---------------------------------------------------------
+if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal >/dev/null 2>&1 || true
+fi
+"$HOME/.cargo/bin/rustup" target add aarch64-unknown-linux-musl >/dev/null 2>&1 || true
 PON_MK="feeds/rtl9617c/rtl9617c-pon-control/Makefile"
 if [ -f "$PON_MK" ]; then
-  sed -i 's|$(STAGING_DIR_HOST)/bin/rustc|$(shell rustup which rustc)|g; s|/workdir/openwrt/staging_dir/host/bin/rustc|$(shell rustup which rustc)|g' "$PON_MK"
-  echo "✅ pon-control RUSTC -> rustup 活动工具链 rustc"
+  sed -i 's|$(STAGING_DIR_HOSTPKG)/bin/cargo $(STAGING_DIR_HOST)/bin/cargo $(HOME)/.cargo/bin/cargo|$(HOME)/.cargo/bin/cargo $(STAGING_DIR_HOSTPKG)/bin/cargo $(STAGING_DIR_HOST)/bin/cargo|' "$PON_MK"
+  echo "✅ pon-control CARGO 优先级 -> ~/.cargo/bin/cargo（rustup musl sysroot）"
 fi
 
 echo "=========================================="
