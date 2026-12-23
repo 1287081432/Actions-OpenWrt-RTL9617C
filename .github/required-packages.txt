@@ -67,7 +67,7 @@ libatomic
 libstdcpp
 libpthread
 librt
-libopenssl-conf
+# libopenssl-conf 是依赖库不是 defconfig 可选包，不校验
 # IPTV v2 融合套件（WITH_RTP2HTTPD 依赖 rtp2httpd 只在 immortalwrt/packages，显式关闭）
 luci-app-rtl9617c-iptv-v2
 rtl9617c-iptv-m2u-joiner
