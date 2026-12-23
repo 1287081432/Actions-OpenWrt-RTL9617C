@@ -5,7 +5,7 @@
 # !name → 必须**不**启用（防撞车）
 # # 开头 / 空行 → 忽略
 #
-# TYFZA1 2.5G 精简版（2026-12-23）：硬件卸载套件 + LuCI 中文 + honk/dae eBPF 透明代理
+# TYFZA1 2.5G 精简版（2026-12-23）：硬件卸载套件 + LuCI 中文；honk/dae 刷后 apk 自装
 # 已移除：argon 主题、UPnP、WireGuard、调试工具、FXS、IPK 安装器、status-temp、
 #         multiwan/client-stats/pon-bridge、oxidns/easytier/Vantage/Lumen
 # ---------------------------------------------------------------
@@ -57,9 +57,6 @@ luci-i18n-package-manager-zh-cn
 luci-i18n-rtl9617c-pon-zh-cn
 luci-i18n-rtl9617c-qos-v2-zh-cn
 luci-i18n-rtl9617c-pe-zh-cn
-luci-compat
-luci-lua-runtime
-ucode-mod-lua
 dnsmasq
 openwrt-keyring
 ca-bundle
@@ -73,11 +70,14 @@ luci-app-rtl9617c-iptv-v2
 rtl9617c-iptv-m2u-joiner
 rtl9617c-iptv-msd
 !luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD
-# honk + dae eBPF 透明代理（daeuniverse feed；内核自带 BTF 用 vmlinux-btf-builtin）
-honk
-luci-app-honk
-dae
-luci-app-dae
-vmlinux-btf-builtin
-v2ray-geoip
-v2ray-geosite
+# honk/dae/lua 三件套/v2ray 规则库不进固件（刷后自装），校验改为必须不启用
+!honk
+!luci-app-honk
+!dae
+!luci-app-dae
+!luci-compat
+!luci-lua-runtime
+!ucode-mod-lua
+!vmlinux-btf-builtin
+!v2ray-geoip
+!v2ray-geosite
