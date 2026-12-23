@@ -5,15 +5,12 @@
 # Description: RTL9617C OpenWrt DIY script part 1（在 feeds update 之前运行，cwd = openwrt 根目录）
 #
 # 本仓库（Actions-OpenWrt-RTL9617C）用途：
-#   把 crysister/rtl9617c-immortalwrt 编成固件，内置插件组合：
-#     - RTL9617C 全套原生 PON / PE / QoS-v2 / FXS / WFO（来自 feeds/rtl9617c 与 rtl9617c_toys）
+#   把 lyq1996/rtl9617c-openwrt (refactor) 编成固件，内置插件组合：
+#     - RTL9617C 全套原生 PON / PE / QoS-v2 / WFO（来自 feeds/rtl9617c 与 rtl9617c_toys）
 #     - honk（eBPF 透明代理，kenzok8/openwrt-honk）
-#     - oxidns（svenshi/luci-app-oxidns）、easytier（EasyTier/luci-app-easytier）
-#     - IPK/APK 安装器（dhxdltx/IPK-installer）
-#     - 上游新插件 multiwan / client-stats / pon-bridge 直接由 rtl9617c / rtl9617c_toys feed 提供，无需在此克隆
-#     - Vantage 主题 + 仪表盘（anothaDev/luci-theme-vantage，追加 src-git feed，锁定 tag v1.4.0）
-#     - Lumen 边缘网关（xxosdev/luci-app-lumen，单包仓库，克隆到 package/custom，锁定 tag v1.2.1-r9）
-#   已移除（2026-12-17）：frpc、zerotier、homeproxy、gecoosac、FTTR、squishybird
+#     - dae + luci-app-dae（daeuniverse/openwrt-packages，src-git feed 接入）
+#   已移除（2026-12-23）：oxidns、easytier、IPK 安装器、Vantage 主题、Lumen、
+#     frpc、zerotier、homeproxy、gecoosac、FTTR、squishybird
 #
 
 set -o pipefail
@@ -51,35 +48,20 @@ clone() {  # clone <url> <dir> [branch]
   return 1
 }
 
-# ---------------------------------------------------------
-# IPK/APK 安装器 feed（dhxdltx/IPK-installer）
-# 顶层就是标准 OpenWrt 包目录，直接 src-git 接入即可；feed 名只能用 \w，
-# 用下划线不用连字符，否则 scripts/feeds 解析 feeds.conf.default 会报语法错。
-# 三个包：luci-app-pkg-installer -> pkg-installer -> pkg-installer-apk。
-# ---------------------------------------------------------
-if ! grep -q 'src-git ipk_installer ' feeds.conf.default; then
-  echo "src-git ipk_installer https://github.com/dhxdltx/IPK-installer.git" >> feeds.conf.default
-  echo "✅ 已追加 IPK 安装器 feed: ipk_installer"
-fi
-
-# ---------------------------------------------------------
-# Vantage 主题/仪表盘 feed（anothaDev/luci-theme-vantage）
-# 仓库根目录就是标准 OpenWrt feed（子目录 luci-theme-vantage / luci-app-vantage /
-# luci-app-vantage-aps / -traffic / -tailscale / -updater），官方文档即要求
-# `src-git vantage <url>`；锁定 tag v1.4.0（与设备端手动安装的 APK 版本一致，
-# 想升级只改这里的 tag）。i18n 中文包由 luci.mk 按 po/zh_Hans 自动生成。
-# ---------------------------------------------------------
-if ! grep -q 'src-git vantage ' feeds.conf.default; then
-  echo 'src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;v1.4.0' >> feeds.conf.default
-  echo "✅ 已追加 Vantage 主题 feed: vantage (tag v1.4.0)"
-fi
-
 # --- Honk 透明代理 feed（kenzok8/openwrt-honk）---
 # 依赖的 v2ray-geoip / v2ray-geosite 在 immortalwrt/packages 的 v2ray-geodata 里已有，
 # 不要加 kenzok8/small（会与现有包重名冲突）
 if ! grep -q 'src-git honk ' feeds.conf.default; then
   echo 'src-git honk https://github.com/kenzok8/openwrt-honk.git' >> feeds.conf.default
   echo "✅ 已追加 honk feed"
+fi
+
+# --- dae feed（daeuniverse/openwrt-packages）---
+# 提供 dae / luci-app-dae / luci-lib-daeuniverse / vmlinux-btf / vmlinux-btf-builtin。
+# 该 feed 里也有 honk，但 honk 用上面的 kenzok8 feed，重复包 feeds 不冲突。
+if ! grep -q 'src-git daeuniverse ' feeds.conf.default; then
+  echo 'src-git daeuniverse https://github.com/daeuniverse/openwrt-packages.git' >> feeds.conf.default
+  echo "✅ 已追加 dae feed: daeuniverse"
 fi
 
 # ---------------------------------------------------------
@@ -91,9 +73,11 @@ ADD_OPENCLASH=false     # luci-app-openclash ⚠ 依赖 Ruby/Rust，编译极慢
 ADD_MOSDNS=false        # luci-app-mosdns
 ADD_LUCKY=false         # luci-app-lucky（DDNS + socat）
 
-ADD_OXIDNS=true         # oxidns
-ADD_EASYTIER=true       # easytier
-ADD_LUMEN=true          # luci-app-lumen（xxosdev/luci-app-lumen，纯 C 边缘网关）
+ADD_OXIDNS=false        # oxidns（2026-12-23 移除）
+ADD_EASYTIER=false      # easytier（2026-12-23 移除）
+ADD_LUMEN=false         # luci-app-lumen（2026-12-23 移除）
+
+# IPK 安装器 feed 已移除（2026-12-23）：原 src-git ipk_installer dhxdltx/IPK-installer
 
 # ---------------------------------------------------------
 # passwall2
@@ -162,9 +146,6 @@ if [ "$ADD_EASYTIER" = "true" ]; then
 fi
 
 # --- Lumen：单包仓库（仓库根目录即 Makefile），直接克隆到 package/custom ---
-# 与 oxidns 同样不走 feed；锁定 tag v1.2.1-r9（与设备端已装 APK 版本一致）。
-# 依赖：luci-base / rpcd / ucode(-mod-fs/-uci/-ubus) / libopenssl / libuci /
-#       libjson-c / nftables-json / ca-bundle（均已在 config 或由 + 依赖自动选中）。
 if [ "$ADD_LUMEN" = "true" ]; then
   LUMEN_TMP="$(mktemp -d)/luci-app-lumen"
   if clone https://github.com/xxosdev/luci-app-lumen "$LUMEN_TMP" v1.2.1-r9 \
@@ -182,8 +163,8 @@ fi
 # 推进 packages feed 到包含 rust "disable ci llvm download" 修复的上游提交
 # 仅当当前仍是旧 pin 时才替换，避免以后上游更新 pin 后被反向降级
 if [ -f feeds.conf.default ] && \
-   grep -q 'immortalwrt/packages\.git\^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c' feeds.conf.default; then
-  sed -i 's#immortalwrt/packages\.git\^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c#immortalwrt/packages.git^a8bb6e7864de58165d50f1251a659ff7d53f2a20#' feeds.conf.default
+   grep -q 'immortalwrt/packages\.git^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c' feeds.conf.default; then
+  sed -i 's#immortalwrt/packages\.git^7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c#immortalwrt/packages.git^a8bb6e7864de58165d50f1251a659ff7d53f2a20#' feeds.conf.default
   echo "✅ packages feed 已推进到 a8bb6e78（含 rust ci-llvm 修复）"
 fi
 
