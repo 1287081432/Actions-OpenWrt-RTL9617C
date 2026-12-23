@@ -7,8 +7,9 @@
 #   1) 时区 Asia/Shanghai (CST-8)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
 #   3) 修补 honk control.sh：识别 modules.builtin 中无路径前缀的 sch_ingress（否则 preflight 误报缺模块）
+#   4) 补齐 dae 源码树：feeds/daeuniverse/dae/src（src-git 不带，dae prepare 会秒挂）
 #
-# 本仓库原则：**除下面这两项，其余全部保持 ponwrt 上游默认**。
+# 本仓库原则：**除下面这几项，其余全部保持 ponwrt 上游默认**。
 #   - 不改默认 LAN 地址（上游 192.168.1.1）
 #   - 不改主机名（上游 OpenWrt）
 #   - 不改主题（ponwrt 用 ImmortalWrt 的 luci feeds，默认已是 argon）
@@ -60,7 +61,7 @@ fi
 # 3. 修补 honk 的 modules.builtin 检测（sch_ingress 在当前内核里是内置编译 =y）
 #    OpenWrt 生成的 /lib/modules/$(uname -r)/modules.builtin 条目没有路径前缀
 #    （形如 "sch_ingress.ko"），而 honk control.sh 的 module_available() 只匹配
-#    "/sch_ingress.ko"，preflight 会误报“缺少内核模块 sch_ingress”，导致启不来。
+#    "/sch_ingress.ko"，preflight 会误报"缺少内核模块 sch_ingress"，导致启不来。
 #    补丁把正则改为 (^|/) 两种形式都能匹配；上游若已修复则自动跳过。
 # ---------------------------------------------------------
 HONK_CTL="package/feeds/honk/honk/files/control.sh"
@@ -86,6 +87,19 @@ if [ -f "$HONK_CTL" ]; then
   fi
 else
   echo "::warning::未找到 honk control.sh，跳过 sch_ingress 内置检测修补"
+fi
+
+# ---------------------------------------------------------
+# 4. 补齐 dae 源码树
+#    daeuniverse/openwrt-packages 的 dae Makefile 从 feeds/daeuniverse/dae/src
+#    构建，但 src-git 接入的 feed 仓库不提交 src/（上游 README 要求手动
+#    git clone --recurse-submodules）。缺了它 dae 的 prepare 秒挂：
+#    "dae: the source tree is missing at .../feeds/daeuniverse/dae/src"。
+#    v2.1.3 与 feed 锁定的 dae 版本一致。
+# ---------------------------------------------------------
+if [ -d feeds/daeuniverse/dae ] && [ ! -d feeds/daeuniverse/dae/src ]; then
+  git clone --recurse-submodules --depth 1 -b v2.1.3 https://github.com/daeuniverse/dae feeds/daeuniverse/dae/src
+  echo "✅ dae 源码树已就位: feeds/daeuniverse/dae/src"
 fi
 
 echo "=========================================="
